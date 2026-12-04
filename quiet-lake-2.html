@@ -37,7 +37,7 @@ body.mon #cn button{display:none!important}
 #crow button{flex:1;font:inherit;font-size:1rem;color:var(--fg);background:rgba(255,154,213,.18);border:1px solid rgba(255,200,235,.7);border-radius:999px;padding:.8em 0;cursor:pointer}
 #crow button:disabled{opacity:.35}
 #qr{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;display:none;flex-direction:column;align-items:center;gap:12px;padding:18px 20px;background:rgba(10,16,50,.82);backdrop-filter:blur(8px);border:1px solid rgba(200,220,255,.35);border-radius:18px;text-align:center;max-width:92vw;max-height:92vh;overflow:auto;box-sizing:border-box}
-#qr canvas{width:clamp(140px,min(86vw,calc(100vh - 230px)),420px);height:clamp(140px,min(86vw,calc(100vh - 230px)),420px);image-rendering:pixelated;border-radius:8px;background:#fff}
+#qr canvas{position:static;inset:auto;touch-action:auto;width:clamp(140px,min(86vw,calc(100vh - 230px)),420px);height:clamp(140px,min(86vw,calc(100vh - 230px)),420px);image-rendering:pixelated;border-radius:8px;background:#fff}
 #qri{display:block;width:clamp(140px,min(86vw,calc(100vh - 230px)),420px);height:clamp(140px,min(86vw,calc(100vh - 230px)),420px);object-fit:contain;image-rendering:pixelated;border-radius:8px;background:#fff}
 #qrt{font-size:.95rem;letter-spacing:.05em;line-height:1.6}
 #code{font:inherit;font-size:1rem;color:var(--fg);background:rgba(10,16,50,.5);border:1px solid rgba(200,220,255,.5);border-radius:12px;padding:.6em 1em;text-align:center;letter-spacing:.2em;width:min(70vw,18em)}
@@ -64,7 +64,7 @@ body.mon #cn button{display:none!important}
 <button id="go">ひとりで遊ぶ(この画面)</button>
 <button id="mon">プロジェクターモード</button>
 <button id="ct">スマホモード</button>
-<div style="font-size:.62rem;opacity:.45;order:9">ver 11/27-E</div>
+<div style="font-size:.62rem;opacity:.45;order:9">ver 11/27-F</div>
 <input id="code" placeholder="コードを入力(プロジェクターに表示)" autocapitalize="off" autocomplete="off" style="display:none">
 <p id="pr" style="font-size:.78rem;opacity:.7">プロジェクターモードを選ぶとQRコードが出ます。スマホのカメラで読み取ると、スマホが操作側としてつながります。<br>(claude.aiの中で開いたときは、どちらもログインしておいてください。)</p>
 </div>
@@ -373,9 +373,9 @@ mode='monitor';document.body.classList.add('mon');
 document.getElementById('ov').style.display='none';document.getElementById('hud').style.display='flex';
 if(!run){run=true;requestAnimationFrame(frame)}
 const note=document.getElementById('note');
-const gh=/^https:\/\/knight2008777-gif\.github\.io\/Lake\/quiet-lake(\.html)?\/?$/.test(location.href.split('#')[0])||!/^https?:$/.test(location.protocol);
+const loc=!/^https?:$/.test(location.protocol),gh=loc||/^https:\/\/knight2008777-gif\.github\.io\//.test(location.href);
 const cd0=window.claude?'':(gh?'test1':Math.random().toString(36).slice(2,7));
-if(cd0){CODE=cd0;LINK=(gh?SURL:location.href.split('#')[0])+'#p-'+cd0}
+if(cd0){CODE=cd0;LINK=(loc?SURL:location.href.split('#')[0])+'#p-'+cd0}
 const qt=document.getElementById('qrt'),QT0=qt.textContent;qt.textContent='接続を準備しています…(インターネットが必要です)';showQR();
 const R=await joinRoom('mon',cd0);
 if(!R){qt.textContent='つなぐ準備ができませんでした。インターネットを確認して、ページを開き直してください。';note.textContent='';return}
