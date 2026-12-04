@@ -39,6 +39,7 @@ body.mon #cn button{display:none!important}
 #qr{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;display:none;flex-direction:column;align-items:center;gap:12px;padding:18px 20px;background:rgba(10,16,50,.82);backdrop-filter:blur(8px);border:1px solid rgba(200,220,255,.35);border-radius:18px;text-align:center;max-width:92vw;max-height:92vh;overflow:auto;box-sizing:border-box}
 #qr canvas{position:static;inset:auto;touch-action:auto;width:clamp(140px,min(86vw,calc(100vh - 230px)),420px);height:clamp(140px,min(86vw,calc(100vh - 230px)),420px);image-rendering:pixelated;border-radius:8px;background:#fff}
 #qri{display:block;width:clamp(140px,min(86vw,calc(100vh - 230px)),420px);height:clamp(140px,min(86vw,calc(100vh - 230px)),420px);object-fit:contain;image-rendering:pixelated;border-radius:8px;background:#fff}
+#dbg{position:fixed;left:8px;right:8px;bottom:calc(6px + env(safe-area-inset-bottom));z-index:30;font-size:.62rem;line-height:1.5;opacity:.8;text-align:center;white-space:pre-line;pointer-events:none;text-shadow:0 0 4px #000,0 0 8px #000;color:#fff}
 #qrt{font-size:.95rem;letter-spacing:.05em;line-height:1.6}
 #code{font:inherit;font-size:1rem;color:var(--fg);background:rgba(10,16,50,.5);border:1px solid rgba(200,220,255,.5);border-radius:12px;padding:.6em 1em;text-align:center;letter-spacing:.2em;width:min(70vw,18em)}
 #qru{font-size:1rem;opacity:.9;letter-spacing:.15em;word-break:break-all;max-width:100%;white-space:pre-line}
@@ -53,6 +54,7 @@ body.mon #cn button{display:none!important}
 <button id="sh">ゆらす</button>
 <button id="mt">音:入</button>
 <button id="tm">時間をすすめる</button>
+<div id="dbg"></div>
 <div id="qr"><div id="qrt">スマホのカメラでQRコードを読み取ってください</div><canvas id="qrc"></canvas><img id="qri" alt="" style="display:none"><div id="qru"></div><button id="qrx">とじる</button></div>
 <button id="qrb">QRを表示</button>
 <div id="ctl" style="display:none"><div id="cst">モニターを探しています…</div><div id="pad"><span>ここをなぞって星を選ぶ</span></div><div id="crow"><button id="cshake">ゆらす</button><button id="cnext" disabled>next to star</button></div></div>
@@ -64,7 +66,7 @@ body.mon #cn button{display:none!important}
 <button id="go">ひとりで遊ぶ(この画面)</button>
 <button id="mon">プロジェクターモード</button>
 <button id="ct">スマホモード</button>
-<div style="font-size:.62rem;opacity:.45;order:9">ver 11/27-F</div>
+<div style="font-size:.62rem;opacity:.45;order:9">ver 12/04-H</div>
 <input id="code" placeholder="コードを入力(プロジェクターに表示)" autocapitalize="off" autocomplete="off" style="display:none">
 <p id="pr" style="font-size:.78rem;opacity:.7">プロジェクターモードを選ぶとQRコードが出ます。スマホのカメラで読み取ると、スマホが操作側としてつながります。<br>(claude.aiの中で開いたときは、どちらもログインしておいてください。)</p>
 </div>
@@ -362,9 +364,41 @@ if(role==='mon'){let tries=0;const mk=()=>{const cd=code||(/^https:\/\/knight200
 pr.on('open',()=>{clearTimeout(to);R.code=cd;pr.on('connection',attach);res(R)});
 pr.on('error',e=>{if(e&&e.type==='unavailable-id'&&tries++<8)setTimeout(mk,2000)})};mk()}
 else{const pr=new Peer();pr.on('open',()=>{clearTimeout(to);attach(pr.connect('quietlake-'+code,{serialization:'json'}));res(R)});pr.on('error',()=>{})}})}
+const DBGL=[],MK={};function dbg(m){const e=document.getElementById('dbg');DBGL.push(m);if(DBGL.length>2)DBGL.shift();if(e)e.textContent=DBGL.join('\n')}
+function mark(u,v){MK[u.replace(/^wss:\/\/([^:\/]+).*/,'$1').replace(/^(broker|test)\./,'').split('.')[0]]=v;dbg('通信サーバー: '+Object.entries(MK).map(([k,x])=>k+' '+x).join(' / '))}
+function mqttLink(role,code){
+const BR=window.__BR||['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081'];
+code=code||Math.random().toString(36).slice(2,7);
+const me=(role==='mon'?'m':'c')+Math.random().toString(36).slice(2,8),tPub='quietlake/'+code+'/'+(role==='mon'?'m':'c'),tSub='quietlake/'+code+'/'+(role==='mon'?'c':'m');
+const TE=new TextEncoder(),TD=new TextDecoder();
+const enc=s=>{const b=TE.encode(s);return[b.length>>8,b.length&255,...b]};
+const rl=n=>{const o=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;o.push(d)}while(n>0);return o};
+const pkt=(h,body)=>new Uint8Array([h,...rl(body.length),...body]);
+const parse=(b,cb)=>{let i=0;for(;;){if(b.length-i<2)break;let mul=1,len=0,j=i+1,x,fin=false;while(j<b.length){x=b[j++];len+=(x&127)*mul;mul*=128;if(!(x&128)){fin=true;break}}if(!fin||b.length-j<len)break;cb(b[i],b.subarray(j,j+len));i=j+len}return b.slice(i)};
+const socks=[],hs={},pcb=[],own={},remote=new Map(),seen={};let seq=0,ready=false,done=()=>{};
+const fire=()=>{const peers=[...remote].map(([id,v])=>({id,isMe:false,presence:v.presence,updatedAt:v.at}));pcb.forEach(f=>{try{f({peers,joined:[],updated:[],left:[]})}catch(e){}})};
+const pub=m=>{m.f=me;m.n=++seq;const p=pkt(0x30,[...enc(tPub),...TE.encode(JSON.stringify(m))]);socks.forEach(s=>{if(s.ok)try{s.ws.send(p)}catch(e){}})};
+const onMsg=m=>{if(!m||m.f===me)return;if(seen[m.f]!==undefined&&m.n<=seen[m.f])return;seen[m.f]=m.n;
+if(m.t==='p'){const isNew=!remote.has(m.f),r=remote.get(m.f)||{presence:{},at:0};r.presence=Object.assign({},r.presence,m.d);r.at=Date.now();remote.set(m.f,r);if(isNew)pub({t:'p',d:own});fire()}
+else if(m.t==='e'){const r=remote.get(m.f);if(r)r.at=Date.now();(hs[m.k]||[]).forEach(f=>f({data:m.d}))}};
+const connect=url=>{const s={ok:false,ws:null,rx:new Uint8Array(0)};socks.push(s);
+const go=()=>{let ws,ping;try{ws=new WebSocket(url,'mqtt')}catch(e){return setTimeout(go,4000)}
+s.ws=ws;s.ok=false;s.rx=new Uint8Array(0);ws.binaryType='arraybuffer';
+ws.onopen=()=>mark(url,'接続中')||ws.send(pkt(0x10,[0,4,77,81,84,84,4,2,0,60,...enc(me)]));
+ws.onmessage=ev=>{const d=new Uint8Array(ev.data),b=new Uint8Array(s.rx.length+d.length);b.set(s.rx);b.set(d,s.rx.length);
+s.rx=parse(b,(h,body)=>{const t=h>>4;
+if(t===2){if(body[1]===0)ws.send(pkt(0x82,[0,1,...enc(tSub),0]));else ws.close()}
+else if(t===9){if(body[2]===0x80){ws.close();return}s.ok=true;mark(url,'OK');ping=setInterval(()=>{try{ws.send(new Uint8Array([0xC0,0]))}catch(e){}},25000);if(!ready){ready=true;done(R)}pub({t:'p',d:own})}
+else if(t===3){const q=(h>>1)&3,tl=(body[0]<<8)|body[1],off=2+tl+(q?2:0);let m=null;try{m=JSON.parse(TD.decode(body.subarray(off)))}catch(e){}onMsg(m)}})};
+ws.onerror=()=>mark(url,'エラー');
+ws.onclose=()=>{mark(url,'切断');s.ok=false;clearInterval(ping);setTimeout(go,3000)}};
+go()};
+const R={code,presence(p){Object.assign(own,p);pub({t:'p',d:p});return Promise.resolve()},emit(k,d){pub({t:'e',k,d});return Promise.resolve()},on(k,f){(hs[k]=hs[k]||[]).push(f);return()=>{}},onPeers(f){pcb.push(f);setTimeout(fire,0);return()=>{}}};
+setInterval(()=>{const n0=remote.size,now=Date.now();for(const[k,v]of remote)if(now-v.at>7000)remote.delete(k);pub({t:'p',d:own});if(remote.size!==n0)fire()},2000);
+return new Promise(res=>{done=res;BR.forEach(connect);setTimeout(()=>res(ready?R:null),9000)})}
 async function joinRoom(role,code){
 let R=null;try{R=window.claude?await window.claude.use('room'):null}catch(e){}
-if(!R)R=await peerLink(role,code);if(!R)return null;RM=R;R.presence({role});return R}
+if(!R)R=await mqttLink(role,code);if(!R)return null;RM=R;R.presence({role});return R}
 const askPerm=async C=>{try{const o=window[C];if(o&&o.requestPermission)return(await o.requestPermission())==='granted'}catch(err){return false}return true};
 document.getElementById('mon').onclick=async()=>{
 if(!navigator.onLine&&!window.claude){document.getElementById('pr').textContent='インターネットにつながっていないため、2台の連携は使えません。「ひとりで遊ぶ」を選んで、スマホの画面をプロジェクターに映してください。';return}
@@ -404,6 +438,7 @@ pad.addEventListener('pointerdown',e=>{try{pad.setPointerCapture(e.pointerId)}ca
 pad.addEventListener('pointermove',e=>{if(dn){mv(e);send()}});
 const up=()=>{dn=0;tq=performance.now()+500;motionT=0;send()};ctl.addEventListener('pointerdown',()=>{tq=performance.now()+700;motionT=0},true);ctl.addEventListener('pointerup',()=>{tq=performance.now()+500;motionT=0},true);pad.addEventListener('pointerup',up);pad.addEventListener('pointercancel',up);
 setInterval(()=>{motionT*=.8;send()},50);
+setTimeout(()=>{if(/探しています/.test(cst.textContent))cst.textContent='モニターが見つかりません。パソコン側で「プロジェクターモード」を選んで、QRコードが出ているか確認してください。'},12000);
 document.getElementById('cshake').onclick=()=>{R.emit('shake').catch(()=>{})};
 nx.onclick=()=>{R.emit('nextc').catch(()=>{})};
 R.onPeers(ch=>{const mo=ch.peers.find(p=>!p.isMe&&p.presence&&p.presence.role==='mon');cst.textContent=mo?'モニターにつながっています。スマホを振ったり止めたりしてみよう。':'モニターを探しています…(プロジェクター側で「プロジェクターモード」を選んでください)';nx.disabled=!(mo&&mo.presence.desc)})};
